@@ -1,100 +1,94 @@
 # Pixel Budget App Design System (`DESIGN.md`)
 
-**Pixel Budget App** (`com.folio.app`) is an offline-first personal budgeting and subscription tracking Android application engineered for `120Hz` Pixel displays using Jetpack Compose and Material 3 Expressive (`1.4.0-alpha16`).
+**Pixel Budget App** (`com.folio.app`, `v0.0.9`) is an offline-first personal budgeting, multi-wallet, and subscription-tracking Android app built for `120Hz` Pixel displays using Jetpack Compose and Material 3 Expressive (`1.5.0-rc01`).
 
 ---
 
 ## 1. Visual Direction & Craft Principles
 
-- **Unslop + Pixel-Native Open Canvas**: The Homepage breaks the generic boxed fintech template — the primary remaining balance and a precision live **day-of-month pace track** sit directly on the open `surface` canvas, followed by a hairline-framed inline telemetry strip (`Safe per day` | `Monthly bills`) and one calm tonal `Spending` sheet below.
-- **Borderless Tonal Depth & Quiet Hairlines**: Separation relies on Material 3 tonal surface steps (`surface` → `surfaceContainerLow` → `surfaceContainerHigh`) and `8%`-alpha hairlines rather than heavy `1.dp` card borders.
-- **Fixed-Slot Floating Navigation Dock**: `FolioFloatingNavDock` anchors 5 fixed-width slots (`Home`, `Budgets`, `Bills`, `Activity`, `Insights`) with a single GPU-translated spring sliding pill (`graphicsLayer { translationX }`) so icons never jitter sideways, paired with a circular `+` quick-add button.
-- **One Chart + One List**: Insights leads with one interactive Spending Trend chart paired with a compact ranked category list (thin proportional bars) instead of competing charts and duplicate bento tiles.
-- **Anti-Slop Restraint**:
-  - Zero decorative radial glows, watermarks, neon blurs, clipart icons, or rainbow gradients.
-  - Clean **Sentence case** across all eyebrow labels, section headings, badges, and buttons — never tracked-out `ALL CAPS` micro-labels.
-  - Plain, direct copy with proper punctuation (`·`, `…`) and grammar-aware counts (`pluralizeCount`).
+- **Soft Lavender + Crisp Bordered Cards + Pixel M3 Expressive**: Combines an airy, high-readability Soft Lavender budgeting aesthetic with tactile Pixel-native Material 3 Expressive touches — zero visual clutter, clear `1.dp` hairline card boundaries, and subtle physical motion.
+- **Signature Layout Pattern**: Root hero screens (`Home`, `Budgets`, `Bills`) use a full-bleed Soft Lavender gradient header transitioning smoothly into a curved overlapping white sheet (`28.dp` top corners). Below, surfaces rely on crisp white cards framed by `1.dp` hairline borders (`#E7E5F0` light / `#2E2B3E` dark), pastel semantic icon tiles, and Obsidian (`#16141F`) high-contrast CTAs.
+- **Bottom Navigation Bar**: Full-width crisp surface with a `1.dp` top hairline border, 4 icon slots (`Home`, `Transactions`, `Statistics`, `Budgets`) backed by a springing **M3 Expressive tonal active capsule**, and a raised center Obsidian **`+`** button that shape-morphs from circle (`28.dp`) to tactile squircle (`15–17.dp`) on press or while the entry sheet is open.
+- **Material You Adaptation**: Keeps the signature Soft Lavender identity by default. When **Dynamic Color** is toggled on in Settings, the hero gradient, card borders, and tinted cards adapt directly to the user's Android 12+ Pixel wallpaper.
+- **Anti-Slop Restraint**: Zero decorative neon glows, watermarks, clipart icons, or tracked-out `ALL CAPS` micro-labels. Clean Sentence case throughout, tabular numerals (`tnum, lnum`), and grammar-aware counts (`pluralizeCount`).
 
 ---
 
 ## 2. App Icon & Brand Identity
 
 - **Adaptive Launcher Icon** (`ic_launcher_background.xml`, `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`):
-  - **Background**: Calm single-hue Mineral Jade vertical tonal ground (`#0E5A4E → #094239 → #062F28`).
-  - **Foreground**: Bold geometric `"P"` monogram constructed from two intersecting architectural planes inside Android's `66dp` safe zone — soft porcelain-mint lower stem (`#BCECE0`), luminous mint budget-counter loop with circular aperture (`#44D6AF`), and crisp white additive-luminance plane intersection (`#F8FDFB`).
-  - **Themed Monochrome**: Unified `evenOdd` geometric `"P"` silhouette for Android 13+ Material You home screen themed icons.
-  - **Cold-Start Splash**: Seamless `#FF094239` canvas hosting the adaptive foreground.
+  - **Background**: Soft Lavender to Deep Violet vertical tonal gradient (`#A696F2 → #7B67DC → #5B47C4`).
+  - **Foreground**: Bold geometric `"P"` monogram constructed from two intersecting architectural planes inside Android's `66dp` safe zone — soft lavender-tint lower stem (`#DCD5FF`), luminous budget-counter loop with circular aperture (`#C6BBFF`), and crisp white plane intersection (`#FFFFFF`). Lower planes tuck `4dp` under the white anchor to eliminate subpixel seams.
+  - **Themed Monochrome**: Unified `evenOdd` geometric `"P"` silhouette for Android 13+ Material You themed icons.
+  - **Cold-Start Splash**: Seamless `#FF7B67DC` canvas hosting the adaptive foreground.
 
 ---
 
-## 3. Color System — Mineral Jade & Warm Surface Hierarchy
-
-Built from HCT tonal palettes (`FolioColor.kt`) paired with optional Android 12+ Material You wallpaper dynamic colors (`dynamicLightColorScheme` / `dynamicDarkColorScheme`). Status and navigation bar icon contrast updates live in `FolioTheme.kt` for `System`, `Light`, and `Dark` theme modes.
+## 3. Color System — Soft Lavender & Crisp Surface Hierarchy (`FolioColor.kt`)
 
 ### Core Brand & Surface Tokens
 
 | Token | Light Mode | Dark Mode | Role |
 | :--- | :--- | :--- | :--- |
-| `primary` | `#0E6B58` | `#6CDAC0` | Primary CTAs, active selections, recurring logs |
-| `onPrimary` | `#FFFFFF` | `#00382D` | Foreground on primary |
-| `primaryContainer` | `#A4F2DF` | `#005142` | Selected nav pill, active filters, quick actions |
-| `onPrimaryContainer` | `#002019` | `#A4F2DF` | Text/icons inside primary containers |
-| `secondary` | `#3F655C` | `#A7CFC4` | Supporting actions, numpad backspace container |
-| `tertiary` | `#3A627A` | `#A4CBE6` | Custom date & analytical accents |
-| `surface` | `#F6FAF8` | `#0E1513` | Root app canvas |
-| `surfaceContainerLowest` | `#FFFFFF` | `#090F0E` | Hero cards, active stages, floating nav dock |
-| `surfaceContainerLow` | `#EFF5F2` | `#161D1B` | Category cards, recurring cards, bento tiles, modal sheets |
-| `surfaceContainer` | `#E9F0EC` | `#1A2220` | Secondary stat pills |
-| `surfaceContainerHigh` | `#E3EAE6` | `#242C2A` | Search bars, tonal icon buttons, inactive pills |
-| `surfaceContainerHighest` | `#DCE4E0` | `#2F3735` | Progress tracks, dividers |
+| `primary` | `#5B47C4` | `#B8ACFF` | Active selections, filter chips, links |
+| `onPrimary` | `#FFFFFF` | `#1B104E` | Foreground on primary |
+| `primaryContainer` | `#EBE6FF` | `#3C2E85` | M3 Expressive nav capsule, selected wallet chips |
+| `onPrimaryContainer` | `#22156B` | `#EFEAFF` | Text/icons inside primary containers |
+| `heroGradientTop → Bottom` | `#A797F2 → #917EE6` | `#372C66 → #241D44` | Full-bleed hero header on Home, Budgets, Bills |
+| `obsidianSurface` | `#16141F` | `#28243B` | Center `+` FAB, insight banner, primary CTAs, active segmented pill |
+| `surface` | `#FFFFFF` | `#12111A` | Root app canvas & outlined cards |
+| `cardBorder` | `#E7E5F0` | `#2E2B3E` | Crisp `1.dp` hairline border on cards & bottom nav top divider |
+| `lavenderCardBg` | `#F3F1FC` | `#211E33` | Transactions summary banner, Statistics bar chart card, import preview card |
+| `incomeTileBg / Icon` | `#E2F0FE / #2374C7` | `#172C40 / #7BC0FF` | Home `Income / Budget` pastel summary tile |
+| `expenseTileBg / Icon` | `#FFE5E2 / #D94632` | `#3C1F20 / #FF8B7C` | Home `Expenses` pastel tile & Monthly bills icon badge |
 
 ### Semantic Budget Health Palette (`FolioTheme.semantic`)
 
 | Health State | Light Accent / Container | Dark Accent / Container | Trigger |
 | :--- | :--- | :--- | :--- |
-| **Under budget / Paid** | `#0F7A5A` / `#D3F7E8` | `#65DCB5` / `#093D2C` | Spend below alert threshold or settled bill |
-| **Approaching / Due soon** | `#A85D00` / `#FFE4C4` | `#FFB963` / `#4A2800` | Spend ≥ alert threshold (`70%–85%`) or bill due within 3 days |
-| **Over budget / Past due** | `#BA1A20` / `#FFDAD7` | `#FFB3AE` / `#561015` | Spend ≥ `100%` or overdue unpaid bill |
+| **Under budget / Paid / Income** | `#137A50` / `#E0F5EB` | `#57D69A` / `#163829` | Spend below threshold, settled bill, or income entry |
+| **Approaching / Warning** | `#9C5900` / `#FFF1DC` | `#FFB857` / `#3E290F` | Spend ≥ alert threshold (`70%–85%`) or bill due soon |
+| **Over budget / Past due** | `#C83A2B` / `#FFE5E2` | `#FF7D6E` / `#421F1D` | Spend ≥ `100%` or overdue unpaid bill |
+
+All light and dark foreground/background pairs are verified at WCAG AA `>= 4.5:1` by `FolioPaletteContrastTest`.
 
 ---
 
 ## 4. Unified Typography Scale (`FolioTypography.kt`)
 
-Every Material 3 Expressive slot (`displayLarge` through `labelSmall`, including all regular and `*Emphasized` tokens such as `titleSmall`, `bodySmall`, and `labelSmallEmphasized`) is explicitly mapped to **Google Sans** (`google-sans` display / `google-sans-text` body across weights `400–700`) so zero components fall back to Roboto.
+Every Material 3 Expressive slot (`displayLarge` through `labelSmall`, including regular and `*Emphasized` tokens) is mapped to **Google Sans** (`google-sans` display / `google-sans-text` body across weights `400–700`) so zero components fall back to Roboto.
 
-| Role | Font Family | Size / Line Height | Weight | Tracking | Usage |
+| Role | Family | Size / Line Height | Weight | Tracking | Usage |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `FolioNumericStyles.heroBalance` | Google Sans | `46.sp / 50.sp` | Bold (`700`) | `-1.1.sp`, `tnum` | Home balance, Recurring commitment, Expense amount stage |
+| `FolioNumericStyles.heroBalance` | Google Sans | `46.sp / 50.sp` (scaled `42.sp` in hero) | Bold (`700`) | `-1.1.sp`, `tnum` | Rolling hero balance, entry amount stage |
 | `displaySmall` | Google Sans | `32.sp / 38.sp` | Bold (`700`) | `-0.5.sp`, `tnum` | Onboarding & Tutorial featured metrics |
-| `headlineMediumEmphasized` | Google Sans | `24.sp / 30.sp` | Bold (`700`) | `-0.25.sp` | Unified root `AppTabHeader` titles |
-| `headlineSmallEmphasized` | Google Sans | `21.sp / 27.sp` | Bold (`700`) | `-0.15.sp` | Unified modal bottom sheet headers |
-| `titleLarge` | Google Sans | `19.sp / 25.sp` | SemiBold (`600`) | `0.sp` | Unified in-screen section headers across all 5 tabs |
-| `titleMedium` | Google Sans Text | `16.sp / 22.sp` | SemiBold (`600`) | `0.sp` | Card titles, merchants, recurring plan names |
-| `titleSmall` | Google Sans Text | `14.sp / 20.sp` | SemiBold (`600`) | `0.05.sp` | Month pill label, date group headers, legend titles |
-| `bodyMedium` | Google Sans Text | `13.5.sp / 19.sp` | Normal (`400`) | `0.1.sp` | Supporting metadata, due dates, subtitles |
-| `bodySmall` | Google Sans Text | `12.sp / 17.sp` | Normal (`400`) | `0.15.sp` | Secondary captions & monthly equivalent hints |
-| `labelLarge` | Google Sans Text | `13.5.sp / 18.sp` | SemiBold (`600`) | `0.1.sp` | Navigation dock labels, filter chips, button text |
-| `labelMedium` | Google Sans Text | `12.sp / 16.sp` | SemiBold (`600`) | `0.15.sp` | Eyebrow labels, status pills, action pills |
-| `labelSmall` | Google Sans Text | `11.5.sp / 15.sp` | Medium (`500`) | `0.2.sp` | Chart axis ticks, cycle suffixes (`/mo`, `/yr`) |
-| `FolioNumericStyles.bentoMetric` | Google Sans | `23.sp / 28.sp` | Bold (`700`) | `-0.4.sp`, `tnum` | Bento tile figures, numpad digits |
-| `FolioNumericStyles.cardAmount` | Google Sans Text | `16.sp / 22.sp` | SemiBold (`600`) | `0.sp`, `tnum` | Row amounts (aligned optically with `titleMedium`) |
-| `FolioNumericStyles.microMetric` | Google Sans Text | `12.sp / 16.sp` | SemiBold (`600`) | `0.1.sp`, `tnum` | Percentages, counts, compact metrics |
+| `headlineMedium` / `*Emphasized` | Google Sans | `24.sp / 30.sp` | SemiBold / Bold | `-0.25.sp` | Tab headers (`Transactions`, `Statistics`, etc.) |
+| `headlineSmall` / `*Emphasized` | Google Sans | `20–21.sp / 26–27.sp` | SemiBold / Bold | `-0.15.sp` | Modal bottom sheet headers |
+| `titleLarge` | Google Sans | `19.sp / 25.sp` | SemiBold (`600`) | `0.sp` | Section headings (`Your money`, `Top budgets`, `By category`) |
+| `titleMedium` | Google Sans Text | `16.sp / 22.sp` | SemiBold (`600`) | `0.sp` | Card titles, merchants, bill names |
+| `titleSmall` | Google Sans Text | `14.sp / 20.sp` | SemiBold (`600`) | `0.05.sp` | Month pill label, group headers |
+| `bodyMedium` / `bodySmall` | Google Sans Text | `13.5 / 12.sp` | Normal (`400`) | `0.1–0.15.sp` | Metadata, due dates, subtitles |
+| `labelLarge` / `labelMedium` / `labelSmall` | Google Sans Text | `13.5 / 12 / 11.5.sp` | Medium / SemiBold | `0.1–0.2.sp` | Chips, buttons, pills, chart ticks |
+| `FolioNumericStyles.bentoMetric` | Google Sans | `23.sp / 28.sp` | Bold (`700`) | `-0.4.sp`, `tnum` | Summary tiles, numpad digits |
+| `FolioNumericStyles.cardAmount` | Google Sans Text | `16.sp / 22.sp` | SemiBold (`600`) | `0.sp`, `tnum` | Row amounts |
+| `FolioNumericStyles.microMetric` | Google Sans Text | `12.sp / 16.sp` | SemiBold (`600`) | `0.1.sp`, `tnum` | Percentages, ratios, compact metrics |
 
 ---
 
-## 5. Shape Geometry & Concentric Radii
+## 5. Shape Geometry & Expressive Components
 
-- **Hero Squircle**: `32.dp` radius (`20–22.dp` padding).
-- **Asymmetric Bento Pairs**: Primary tile `28.dp` paired with secondary diagonal tile (`28.dp / 16.dp`).
-- **Cards & Settings Sections**: `26.dp` outer radius; nested confirmation banners inside `12.dp`-padded sections use concentric `14.dp` radius.
-- **Modal Bottom Sheets**: `36.dp` top corners, `surfaceContainerLow`.
-- **Cached Organic Polygon Badges**: `MaterialShapes` normalized to `[0, 1]` and cached in `FolioPolygonPathCache`, drawn directly in `Canvas` / `drawWithCache` with zero non-convex `Outline.Generic` clipping layers.
+- **Overlapping Hero Sheet Cap**: `28.dp` top corners transitioning from the Soft Lavender hero into the white body canvas.
+- **Bordered Cards & Tiles**: `20–22.dp` rest radius, morphing subtly to `14.dp` on press via `spatialSnappy`.
+- **Connected Segmented Lists**: Budgets `"By category"` and Transactions day groups use `20.dp`/`18.dp` outer corners, `6.dp` inner corners, and compact seams (`2–3.dp`).
+- **Cached Organic Polygon Badges**: `MaterialShapes` (`COOKIE_6`, `SOFT_BURST`, `FLOWER`, `DIAMOND`, `PUFFY_DIAMOND`, `ARCH`, `SUNNY`) normalized to `[0, 1]` and cached in `FolioPolygonPathCache`, drawn directly in `drawWithCache` with zero non-convex outline clipping.
+- **Modal Bottom Sheets**: `28–36.dp` top corners.
 
 ---
 
 ## 6. 120Hz Motion, Choreography & Accessibility
 
-- **Critically-Damped Springs (`FolioMotionTokens.kt`)**: `pressSpring` (`0.95f / 1150f`), `spatialSnappy` (`0.96f / 900f`), `spatialExpressive` (`0.94f / 480f`), `spatialBounds` (`0.94f / 460f`), `spatialGentle` (`0.96f / 300f`), reserving subtle `spatialBouncy` (`0.74f / 520f`) strictly for interactive polygon badge morphs and nav icon accents.
-- **Session-Once Stagger**: `FolioEntranceSession` plays a decelerating non-uniform entrance (`0, 35, 62, 82, 96 ms`) once per `(screen, YearMonth)` scope; returning to a tab or closing a category detail skips stagger and sweep replays.
-- **Large Font & Currency Safety**: Multi-column bento rows use `Modifier.height(IntrinsicSize.Min)` + `heightIn(min = ...)` so Android `150%–200%` font scales expand smoothly without clipping; half-width currency tiles adapt font size by string length; user-entered titles enforce `TextOverflow.Ellipsis` while trailing currency figures enforce `softWrap = false`.
-- **Reversible Agency**: Adding/deleting expenses, logging recurring bills into a month's budget, and removing recurring items all surface a polite live-region `ExpenseAddedBanner` with one-tap **Undo**.
+- **Critically-Damped Springs (`FolioMotionTokens.kt`)**: `pressSpring` (`0.95f / 1150f`), `spatialSnappy` (`0.96f / 900f`), `spatialExpressive` (`0.94f / 480f`), `spatialBounds` (`0.94f / 460f`), `spatialGentle` (`0.96f / 300f`), with subtle `spatialBouncy` (`0.74f / 520f`) reserved for interactive badge morphs.
+- **GPU-Only Active Indicators**: Statistics `Daily | Monthly` segmented bar uses `graphicsLayer { translationX }` for jitter-free 120Hz sliding.
+- **Session-Once Stagger**: `FolioEntranceSession` runs a non-uniform entrance (`0, 35, 62, 82, 96 ms`) once per `(screen, YearMonth)` scope.
+- **Large Font & Currency Safety**: Multi-column tile rows use `IntrinsicSize.Min` + `heightIn(min = ...)` so large system fonts expand cleanly without clipping; half-width currency values adapt font size by string length; trailing amounts enforce `softWrap = false`.
+- **Reversible Agency & Haptics**: Adding/deleting expenses, logging recurring bills, and removing recurring items show an Undo banner (`ExpenseAddedBanner`); Settings exposes both Haptics and Reduced Motion toggles.
