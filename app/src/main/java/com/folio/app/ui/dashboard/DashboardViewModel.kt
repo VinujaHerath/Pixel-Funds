@@ -122,7 +122,9 @@ data class DashboardUiState(
     val walletSummary: WalletSummary = WalletSummary(emptyList(), 0L),
     val editingAccount: WalletAccount? = null,
     val isCreatingAccount: Boolean = false,
-    val pendingImportPreview: WalletImportPreview? = null
+    val pendingImportPreview: WalletImportPreview? = null,
+    val lastUsedCategoryId: String? = null,
+    val lastUsedAccountId: String? = null
 )
 
 private data class DashboardControlState(
@@ -152,7 +154,9 @@ private data class DashboardControlState(
     val editingAccountId: String? = null,
     val isCreatingAccount: Boolean = false,
     val pendingImportPreview: WalletImportPreview? = null,
-    val bannerFeedback: FolioBannerFeedback? = null
+    val bannerFeedback: FolioBannerFeedback? = null,
+    val lastUsedCategoryId: String? = null,
+    val lastUsedAccountId: String? = null
 )
 
 private data class PersistSlice(
@@ -299,7 +303,9 @@ class DashboardViewModel(
             walletSummary = walletSummary,
             editingAccount = editingAccount,
             isCreatingAccount = ctrl.isCreatingAccount,
-            pendingImportPreview = ctrl.pendingImportPreview
+            pendingImportPreview = ctrl.pendingImportPreview,
+            lastUsedCategoryId = ctrl.lastUsedCategoryId,
+            lastUsedAccountId = ctrl.lastUsedAccountId
         )
     }.stateIn(
         scope = viewModelScope,
@@ -374,6 +380,8 @@ class DashboardViewModel(
             it.copy(
                 selectedMonthIndex = targetMonthIdx,
                 currency = preview.currency,
+                hasCompletedOnboarding = true,
+                isTutorialOpen = false,
                 isSampleDataLoaded = if (mode == WalletImportMode.REPLACE) false else it.isSampleDataLoaded,
                 expandedCategoryId = null,
                 pendingImportPreview = null,
@@ -543,7 +551,8 @@ class DashboardViewModel(
         themeMode: FolioThemeMode,
         dynamicColor: Boolean,
         loadSampleData: Boolean,
-        startingBudgetCents: Long
+        startingBudgetCents: Long,
+        skippedWithDefaults: Boolean = false
     ) {
         LkrFormatter.activeCurrency = currency
         if (loadSampleData) {
@@ -563,9 +572,18 @@ class DashboardViewModel(
                 themeMode = themeMode,
                 dynamicColorEnabled = dynamicColor,
                 hasCompletedOnboarding = true,
-                isTutorialOpen = !it.hasCompletedTutorial,
+                isTutorialOpen = false,
                 isSampleDataLoaded = loadSampleData,
-                isSettingsOpen = false
+                isSettingsOpen = false,
+                bannerFeedback = if (skippedWithDefaults) {
+                    FolioBannerFeedback(
+                        id = UUID.randomUUID().toString(),
+                        message = "Using ${currency.code} · Change anytime in Settings",
+                        undoAction = null
+                    )
+                } else {
+                    it.bannerFeedback
+                }
             )
         }
     }
@@ -845,6 +863,8 @@ class DashboardViewModel(
                 isExpenseSheetOpen = false,
                 preselectedCategoryId = null,
                 editingExpense = null,
+                lastUsedCategoryId = if (type != TransactionType.TRANSFER) categoryId else current.lastUsedCategoryId,
+                lastUsedAccountId = accountId ?: current.lastUsedAccountId,
                 bannerFeedback = FolioBannerFeedback(
                     id = UUID.randomUUID().toString(),
                     message = msg,
@@ -896,6 +916,8 @@ class DashboardViewModel(
                 isExpenseSheetOpen = false,
                 preselectedCategoryId = null,
                 editingExpense = null,
+                lastUsedCategoryId = if (type != TransactionType.TRANSFER) categoryId else current.lastUsedCategoryId,
+                lastUsedAccountId = accountId ?: current.lastUsedAccountId,
                 bannerFeedback = FolioBannerFeedback(
                     id = UUID.randomUUID().toString(),
                     message = "Updated ${LkrFormatter.format(updated.amountCents)} · $categoryName",

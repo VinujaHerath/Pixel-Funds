@@ -99,8 +99,11 @@ import com.folio.app.domain.ExpenseAmountInput
 import com.folio.app.domain.LkrFormatter
 import com.folio.app.domain.TransactionType
 import com.folio.app.domain.WalletAccount
+import com.folio.app.domain.computeBudgetSharePercent
 import com.folio.app.domain.extractEditableNote
 import com.folio.app.domain.formatExpenseDateChip
+import com.folio.app.domain.isValidTransferAccounts
+import com.folio.app.domain.recentNotesForCategory
 import com.folio.app.domain.toUtcMidnightMillis
 import com.folio.app.domain.utcMillisToLocalDate
 import com.folio.app.ui.components.containerColor
@@ -126,6 +129,8 @@ fun ExpenseEntrySheet(
     defaultDate: LocalDate,
     referenceToday: LocalDate,
     initialCategoryId: String?,
+    initialAccountId: String? = null,
+    accountBalances: Map<String, Long> = emptyMap(),
     accounts: List<WalletAccount> = emptyList(),
     editingTarget: EditingExpenseTarget? = null,
     onDeleteExpense: ((EditingExpenseTarget) -> Unit)? = null,
@@ -146,6 +151,8 @@ fun ExpenseEntrySheet(
             defaultDate = defaultDate,
             referenceToday = referenceToday,
             initialCategoryId = initialCategoryId,
+            initialAccountId = initialAccountId,
+            accountBalances = accountBalances,
             accounts = accounts,
             editingTarget = editingTarget,
             onDeleteExpense = onDeleteExpense,
@@ -163,6 +170,8 @@ internal fun ExpenseEntrySheetContent(
     defaultDate: LocalDate,
     referenceToday: LocalDate,
     initialCategoryId: String?,
+    initialAccountId: String? = null,
+    accountBalances: Map<String, Long> = emptyMap(),
     accounts: List<WalletAccount> = emptyList(),
     editingTarget: EditingExpenseTarget? = null,
     onDeleteExpense: ((EditingExpenseTarget) -> Unit)? = null,
@@ -177,20 +186,24 @@ internal fun ExpenseEntrySheetContent(
     val keyboardController = LocalSoftwareKeyboardController.current
 
     val isEditing = editingTarget != null
+    val activeAccounts = remember(accounts) { accounts.filterNot { it.isArchived } }
     var selectedType by remember(editingTarget?.transaction?.id) {
         mutableStateOf(editingTarget?.transaction?.type ?: TransactionType.EXPENSE)
     }
-    var selectedAccountId by remember(editingTarget?.transaction?.id, accounts) {
+    var selectedAccountId by remember(editingTarget?.transaction?.id, initialAccountId, activeAccounts) {
         mutableStateOf(
             editingTarget?.transaction?.accountId
-                ?: accounts.firstOrNull { !it.isArchived }?.id
+                ?: initialAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+                ?: activeAccounts.firstOrNull()?.id
         )
     }
-    var selectedToAccountId by remember(editingTarget?.transaction?.id, accounts) {
+    var selectedToAccountId by remember(editingTarget?.transaction?.id, activeAccounts) {
+        val defaultFrom = editingTarget?.transaction?.accountId
+            ?: initialAccountId?.takeIf { id -> activeAccounts.any { it.id == id } }
+            ?: activeAccounts.firstOrNull()?.id
         mutableStateOf(
             editingTarget?.transaction?.transferToAccountId
-                ?: accounts.filterNot { it.isArchived }.getOrNull(1)?.id
-                ?: accounts.firstOrNull { !it.isArchived }?.id
+                ?: activeAccounts.firstOrNull { it.id != defaultFrom }?.id
         )
     }
 
@@ -267,8 +280,21 @@ internal fun ExpenseEntrySheetContent(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val headerTitle = if (isEditing) {
+                when (selectedType) {
+                    TransactionType.EXPENSE -> "Edit expense"
+                    TransactionType.INCOME -> "Edit income"
+                    TransactionType.TRANSFER -> "Edit transfer"
+                }
+            } else {
+                when (selectedType) {
+                    TransactionType.EXPENSE -> "New expense"
+                    TransactionType.INCOME -> "New income"
+                    TransactionType.TRANSFER -> "New transfer"
+                }
+            }
             Text(
-                text = if (isEditing) "Edit expense" else "New expense",
+                text = headerTitle,
                 style = MaterialTheme.typography.headlineSmallEmphasized,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -359,15 +385,22 @@ internal fun ExpenseEntrySheetContent(
             )
         }
 
-        // 3. Hero Amount Stage + Live Budget Impact Pill
+        // 3. Hero Amount Stage + Live Budget / Wallet Impact Pill
         val existingAmountInSelectedCat = if (editingTarget?.categoryId == selectedCategoryId) {
             editingTarget.transaction.amountCents
         } else {
             0L
         }
+        val selectedAccount = activeAccounts.firstOrNull { it.id == selectedAccountId }
+        val selectedToAccount = activeAccounts.firstOrNull { it.id == selectedToAccountId }
         AmountDisplayStage(
             amountInput = amountInput,
+            selectedType = selectedType,
             selectedCategory = selectedCategory,
+            selectedAccount = selectedAccount,
+            selectedToAccount = selectedToAccount,
+            accountBalances = accountBalances,
+            activeAccountCount = activeAccounts.size,
             existingAmountInCategoryCents = existingAmountInSelectedCat,
             rejectPulse = rejectPulse,
             modifier = Modifier.padding(horizontal = 20.dp)
@@ -399,6 +432,11 @@ internal fun ExpenseEntrySheetContent(
                             onClick = {
                                 FolioHaptics.tap(view)
                                 selectedType = txType
+                                if (txType == TransactionType.TRANSFER &&
+                                    (selectedToAccountId == null || selectedToAccountId == selectedAccountId)
+                                ) {
+                                    selectedToAccountId = activeAccounts.firstOrNull { it.id != selectedAccountId }?.id
+                                }
                                 val nextCats = when (txType) {
                                     TransactionType.INCOME -> categories.filter { it.kind == TransactionType.INCOME }.ifEmpty { categories }
                                     TransactionType.EXPENSE -> categories.filter { it.kind == TransactionType.EXPENSE }.ifEmpty { categories }
@@ -423,7 +461,6 @@ internal fun ExpenseEntrySheetContent(
         }
 
         // 3c. Wallet Account Selector Strip
-        val activeAccounts = remember(accounts) { accounts.filterNot { it.isArchived } }
         if (activeAccounts.isNotEmpty()) {
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 20.dp),
@@ -441,6 +478,7 @@ internal fun ExpenseEntrySheetContent(
                 items(activeAccounts, key = { "from_${it.id}" }) { account ->
                     val isSelected = account.id == selectedAccountId
                     val accInteraction = remember(account.id) { MutableInteractionSource() }
+                    val balanceLabel = accountBalances[account.id]?.let { " · ${LkrFormatter.format(it)}" }.orEmpty()
                     Surface(
                         shape = CircleShape,
                         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -458,17 +496,21 @@ internal fun ExpenseEntrySheetContent(
                                 onClick = {
                                     FolioHaptics.tap(view)
                                     selectedAccountId = account.id
+                                    if (selectedType == TransactionType.TRANSFER && selectedToAccountId == account.id) {
+                                        selectedToAccountId = activeAccounts.firstOrNull { it.id != account.id }?.id
+                                    }
                                 }
                             )
                     ) {
                         Text(
-                            text = account.name,
+                            text = "${account.name}$balanceLabel",
                             style = MaterialTheme.typography.labelMedium,
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.onPrimaryContainer
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
+                            maxLines = 1,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -492,6 +534,7 @@ internal fun ExpenseEntrySheetContent(
                     items(activeAccounts, key = { "to_${it.id}" }) { account ->
                         val isSelected = account.id == selectedToAccountId
                         val accInteraction = remember("to_${account.id}") { MutableInteractionSource() }
+                        val balanceLabel = accountBalances[account.id]?.let { " · ${LkrFormatter.format(it)}" }.orEmpty()
                         Surface(
                             shape = CircleShape,
                             color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
@@ -513,13 +556,14 @@ internal fun ExpenseEntrySheetContent(
                                 )
                         ) {
                             Text(
-                                text = account.name,
+                                text = "${account.name}$balanceLabel",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = if (isSelected) {
                                     MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 },
+                                maxLines = 1,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                             )
                         }
@@ -552,9 +596,14 @@ internal fun ExpenseEntrySheetContent(
         }
 
         // 5. Optional Note Strip (toggles inline editor without colliding with numpad)
+        val recentNotes = remember(selectedCategory, selectedType) {
+            if (selectedType == TransactionType.TRANSFER) emptyList()
+            else recentNotesForCategory(selectedCategory)
+        }
         NoteInputStrip(
             note = note,
             isEditing = isEditingNote,
+            recentNotes = recentNotes,
             cdClearNote = cdClearNote,
             onStartEditing = {
                 FolioHaptics.tap(view)
@@ -562,6 +611,12 @@ internal fun ExpenseEntrySheetContent(
                 isEditingNote = true
             },
             onNoteChange = { note = it },
+            onSelectSuggestion = { suggestion ->
+                FolioHaptics.tap(view)
+                note = suggestion
+                keyboardController?.hide()
+                isEditingNote = false
+            },
             onClearNote = {
                 FolioHaptics.tap(view)
                 note = ""
@@ -629,8 +684,17 @@ internal fun ExpenseEntrySheetContent(
         }
 
         // 7. Primary Expressive Pill CTA
+        val hasValidTransfer = isValidTransferAccounts(
+            fromAccountId = selectedAccountId,
+            toAccountId = selectedToAccountId,
+            activeAccountCount = activeAccounts.size
+        )
         val canSave = amountInput.isValidPositive &&
-            (selectedType == TransactionType.TRANSFER || selectedCategoryId.isNotEmpty())
+            if (selectedType == TransactionType.TRANSFER) {
+                hasValidTransfer
+            } else {
+                selectedCategoryId.isNotEmpty()
+            }
         Button(
             onClick = {
                 FolioHaptics.confirm(view)
@@ -672,6 +736,8 @@ internal fun ExpenseEntrySheetContent(
         ) {
             Text(
                 text = when {
+                    selectedType == TransactionType.TRANSFER && activeAccounts.size < 2 -> "Add a second wallet first"
+                    selectedType == TransactionType.TRANSFER && !hasValidTransfer -> "Pick two different wallets"
                     !amountInput.isValidPositive -> "Enter an amount"
                     isEditing -> "Save ${LkrFormatter.format(amountInput.cents)}"
                     selectedType == TransactionType.INCOME -> "Add income ${LkrFormatter.format(amountInput.cents)}"
@@ -917,7 +983,12 @@ private fun QuickDateChipRow(
 @Composable
 private fun AmountDisplayStage(
     amountInput: ExpenseAmountInput,
+    selectedType: TransactionType,
     selectedCategory: BudgetCategory?,
+    selectedAccount: WalletAccount?,
+    selectedToAccount: WalletAccount?,
+    accountBalances: Map<String, Long>,
+    activeAccountCount: Int,
     existingAmountInCategoryCents: Long,
     rejectPulse: Int = 0,
     modifier: Modifier = Modifier
@@ -1011,10 +1082,20 @@ private fun AmountDisplayStage(
                 )
             }
 
-            if (selectedCategory != null) {
+            val showImpactPill = when (selectedType) {
+                TransactionType.EXPENSE -> selectedCategory != null
+                TransactionType.INCOME -> selectedAccount != null
+                TransactionType.TRANSFER -> true
+            }
+            if (showImpactPill) {
                 Spacer(modifier = Modifier.height(10.dp))
                 LiveBudgetImpactBadge(
+                    selectedType = selectedType,
                     category = selectedCategory,
+                    selectedAccount = selectedAccount,
+                    selectedToAccount = selectedToAccount,
+                    accountBalances = accountBalances,
+                    activeAccountCount = activeAccountCount,
                     pendingAmountCents = amountInput.cents,
                     existingAmountInCategoryCents = existingAmountInCategoryCents
                 )
@@ -1025,45 +1106,106 @@ private fun AmountDisplayStage(
 
 @Composable
 private fun LiveBudgetImpactBadge(
-    category: BudgetCategory,
+    selectedType: TransactionType,
+    category: BudgetCategory?,
+    selectedAccount: WalletAccount?,
+    selectedToAccount: WalletAccount?,
+    accountBalances: Map<String, Long>,
+    activeAccountCount: Int,
     pendingAmountCents: Long,
     existingAmountInCategoryCents: Long
 ) {
     val config = LocalFolioMotionConfig.current
-    val baseSpent = (category.spentCents - existingAmountInCategoryCents).coerceAtLeast(0L)
-    val projectedSpent = baseSpent + pendingAmountCents
-    val projectedRemaining = category.limitCents - projectedSpent
-    val projectedRatio = if (category.limitCents > 0L) {
-        projectedSpent.toFloat() / category.limitCents.toFloat()
-    } else {
-        0f
+    val semantic = FolioTheme.semantic
+
+    val targetContainer: Color
+    val targetText: Color
+    val impactText: String
+
+    when (selectedType) {
+        TransactionType.EXPENSE -> {
+            val cat = category ?: return
+            val baseSpent = (cat.spentCents - existingAmountInCategoryCents).coerceAtLeast(0L)
+            val projectedSpent = baseSpent + pendingAmountCents
+            val projectedRemaining = cat.limitCents - projectedSpent
+            val projectedRatio = if (cat.limitCents > 0L) {
+                projectedSpent.toFloat() / cat.limitCents.toFloat()
+            } else {
+                0f
+            }
+            val projectedHealth = BudgetHealth.fromRatio(projectedRatio)
+            targetContainer = projectedHealth.containerColor()
+            targetText = projectedHealth.onContainerColor()
+            impactText = if (pendingAmountCents <= 0L) {
+                if (cat.remainingCents >= 0L) {
+                    "${cat.name} · ${LkrFormatter.format(cat.remainingCents)} left"
+                } else {
+                    "${cat.name} · ${LkrFormatter.format(abs(cat.remainingCents))} over ${LkrFormatter.format(cat.limitCents)} cap"
+                }
+            } else {
+                if (projectedRemaining >= 0L) {
+                    val sharePart = if (cat.limitCents > 0L) {
+                        "${computeBudgetSharePercent(pendingAmountCents, cat.limitCents)}% of cap · "
+                    } else {
+                        ""
+                    }
+                    "${cat.name} · $sharePart${LkrFormatter.format(projectedRemaining)} left"
+                } else {
+                    "${cat.name} · ${LkrFormatter.format(abs(projectedRemaining))} over ${LkrFormatter.format(cat.limitCents)} cap"
+                }
+            }
+        }
+
+        TransactionType.INCOME -> {
+            val acc = selectedAccount ?: return
+            val currentBalance = accountBalances[acc.id] ?: acc.initialBalanceCents
+            targetContainer = semantic.underBudgetContainer
+            targetText = semantic.onUnderBudgetContainer
+            impactText = if (pendingAmountCents <= 0L) {
+                "Adds to ${acc.name} · ${LkrFormatter.format(currentBalance)}"
+            } else {
+                "${acc.name} · ${LkrFormatter.format(currentBalance)} → ${LkrFormatter.format(currentBalance + pendingAmountCents)}"
+            }
+        }
+
+        TransactionType.TRANSFER -> {
+            val isValid = isValidTransferAccounts(
+                fromAccountId = selectedAccount?.id,
+                toAccountId = selectedToAccount?.id,
+                activeAccountCount = activeAccountCount
+            )
+            if (!isValid || selectedAccount == null || selectedToAccount == null) {
+                targetContainer = semantic.approachingContainer
+                targetText = semantic.onApproachingContainer
+                impactText = if (activeAccountCount < 2) {
+                    "Add a second wallet to transfer"
+                } else {
+                    "Pick two different wallets"
+                }
+            } else {
+                val fromBal = accountBalances[selectedAccount.id] ?: selectedAccount.initialBalanceCents
+                val toBal = accountBalances[selectedToAccount.id] ?: selectedToAccount.initialBalanceCents
+                targetContainer = MaterialTheme.colorScheme.surfaceContainerHigh
+                targetText = MaterialTheme.colorScheme.onSurface
+                impactText = if (pendingAmountCents <= 0L) {
+                    "${selectedAccount.name} → ${selectedToAccount.name}"
+                } else {
+                    "${selectedAccount.name} ${LkrFormatter.format(fromBal - pendingAmountCents)} → ${selectedToAccount.name} ${LkrFormatter.format(toBal + pendingAmountCents)}"
+                }
+            }
+        }
     }
-    val projectedHealth = BudgetHealth.fromRatio(projectedRatio)
 
     val badgeContainer by animateColorAsState(
-        targetValue = projectedHealth.containerColor(),
+        targetValue = targetContainer,
         animationSpec = FolioMotionTokens.effectsDefault(config),
         label = "impactBadgeBg"
     )
     val badgeText by animateColorAsState(
-        targetValue = projectedHealth.onContainerColor(),
+        targetValue = targetText,
         animationSpec = FolioMotionTokens.effectsDefault(config),
         label = "impactBadgeFg"
     )
-
-    val impactText = if (pendingAmountCents <= 0L) {
-        if (category.remainingCents >= 0L) {
-            "${category.name} · ${LkrFormatter.format(category.remainingCents)} left"
-        } else {
-            "${category.name} · Over by ${LkrFormatter.format(abs(category.remainingCents))}"
-        }
-    } else {
-        if (projectedRemaining >= 0L) {
-            "After this · ${LkrFormatter.format(projectedRemaining)} left"
-        } else {
-            "Over limit by ${LkrFormatter.format(abs(projectedRemaining))}"
-        }
-    }
 
     Surface(
         shape = CircleShape,
@@ -1169,9 +1311,11 @@ private fun CategorySelectorChip(
 private fun NoteInputStrip(
     note: String,
     isEditing: Boolean,
+    recentNotes: List<String>,
     cdClearNote: String,
     onStartEditing: () -> Unit,
     onNoteChange: (String) -> Unit,
+    onSelectSuggestion: (String) -> Unit,
     onClearNote: () -> Unit,
     onFinishEditing: () -> Unit,
     modifier: Modifier = Modifier
@@ -1182,44 +1326,87 @@ private fun NoteInputStrip(
             focusRequester.requestFocus()
         }
 
-        Row(
+        Column(
             modifier = modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedTextField(
-                value = note,
-                onValueChange = { updated ->
-                    if (updated.length <= 60) onNoteChange(updated)
-                },
-                placeholder = {
-                    Text(
-                        text = "Merchant or note (e.g. Barista Coffee)",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    capitalization = KeyboardCapitalization.Sentences,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = { onFinishEditing() }
-                ),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .focusRequester(focusRequester)
-            )
-
-            FilledTonalButton(
-                onClick = onFinishEditing,
-                shape = CircleShape
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Done",
-                    style = MaterialTheme.typography.labelLarge
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { updated ->
+                        if (updated.length <= 60) onNoteChange(updated)
+                    },
+                    placeholder = {
+                        Text(
+                            text = "Merchant or note (e.g. Coffee Shop)",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Sentences,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = { onFinishEditing() }
+                    ),
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
                 )
+
+                FilledTonalButton(
+                    onClick = onFinishEditing,
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = "Done",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+            }
+
+            if (recentNotes.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    items(recentNotes, key = { "note_sug_$it" }) { suggestion ->
+                        val interaction = remember(suggestion) { MutableInteractionSource() }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                            ),
+                            modifier = Modifier
+                                .folioPressable(interaction, pressedScale = 0.95f)
+                                .clip(CircleShape)
+                                .clickable(
+                                    interactionSource = interaction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = { onSelectSuggestion(suggestion) }
+                                )
+                        ) {
+                            Text(
+                                text = suggestion,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     } else {

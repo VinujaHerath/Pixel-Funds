@@ -5,6 +5,30 @@ During active pre-release development, builds increment as `0.0.x` (`versionCode
 
 ---
 
+## [0.0.10] — `versionCode = 11` (2027-01-01)
+
+### Changed
+- **Streamlined 2-Step Onboarding & Opt-In Tour** (`OnboardingScreen.kt`, `FolioApp.kt`, `DashboardScreen.kt`, `DashboardViewModel.kt`):
+  - Removed the passive welcome page so onboarding starts directly on **Currency & Theme** (`Step 1 of 2`) followed by **How should we begin?** (`Step 2 of 2`).
+  - Made the 5-page interactive tutorial opt-in via a quiet, dismissible **Quick tour** card on Home (still replayable anytime from Settings) instead of gating the live dashboard.
+  - Updated **Skip** to **Skip with defaults**, starting with a clean slate in the chosen currency and displaying a calm confirmation banner (`Using <code> · Change anytime in Settings`).
+  - Added daily-pace anchoring (`~amount / day`) beneath the onboarding preview budget and clean-slate monthly budget slider.
+  - Renamed `"Great for demos"` to `"Try with realistic data"` and added an **Import from another wallet** card (`CSV · ZIP · JSON`) directly on Onboarding Step 2; confirming an import lands straight on Home.
+- **Type-Aware Expense Entry & Smart Defaults** (`ExpenseEntrySheet.kt`, `ExpenseEntryLogic.kt`):
+  - Dynamic sheet header matching the active mode (`New/Edit expense`, `New/Edit income`, `New/Edit transfer`).
+  - **Smart Defaults**: Remembers the last-used wallet and category (when not transferring) and shows up to 3 recent note/merchant suggestion pills while editing a note.
+  - **Wallet Balance Anchoring**: Displays live wallet balances inside the `Wallet:` / `From:` / `To:` chips.
+  - **Honest Live Impact Pill**: Shows `% of cap` and remaining/over amount for **Expense**, projected wallet balance for **Income**, and `From → To` projected balances for **Transfer**.
+
+### Fixed
+- Fixed `LiveBudgetImpactBadge` showing expense category budget impact even when logging **Income** or a **Transfer**.
+- Prevented self-transfers (`From == To`) by auto-picking a distinct destination wallet and disabling save until two different wallets are selected.
+
+### Tests
+- Added 3 unit tests in `ExpenseEntryLogicTest` covering `isValidTransferAccounts`, `computeBudgetSharePercent`, and `recentNotesForCategory` (**44 tests across 9 suites**).
+
+---
+
 ## [0.0.9] — `versionCode = 10` (2026-12-21)
 
 ### Added

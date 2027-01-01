@@ -254,4 +254,52 @@ class ExpenseEntryLogicTest {
         assertEquals(20_000_000L, dec.totalBudgetCents)
         assertEquals(5, dec.categories.size)
     }
+
+    @Test
+    fun isValidTransferAccounts_guardsSelfTransfersAndMissingWallets() {
+        assertTrue(isValidTransferAccounts("acc_cash", "acc_bank", 2))
+        assertFalse(isValidTransferAccounts("acc_cash", "acc_cash", 2))
+        assertFalse(isValidTransferAccounts("acc_cash", "acc_bank", 1))
+        assertFalse(isValidTransferAccounts(null, "acc_bank", 2))
+        assertFalse(isValidTransferAccounts("acc_cash", null, 2))
+        assertFalse(isValidTransferAccounts("", "acc_bank", 2))
+    }
+
+    @Test
+    fun computeBudgetSharePercent_returnsHonestRoundedShare() {
+        assertEquals(0, computeBudgetSharePercent(0L, 100_000L))
+        assertEquals(0, computeBudgetSharePercent(10_000L, 0L))
+        assertEquals(1, computeBudgetSharePercent(50L, 100_000L))
+        assertEquals(8, computeBudgetSharePercent(120_000L, 1_500_000L))
+        assertEquals(100, computeBudgetSharePercent(1_500_000L, 1_500_000L))
+        assertEquals(125, computeBudgetSharePercent(1_875_000L, 1_500_000L))
+    }
+
+    @Test
+    fun recentNotesForCategory_deduplicatesSkipsDefaultsAndRespectsMaxCount() {
+        val category = BudgetCategory(
+            id = "dining",
+            name = "Food & Dining",
+            limitCents = 1_500_000L,
+            iconKey = CategoryIconKey.DINING,
+            polygonKind = FolioPolygonKind.COOKIE_6,
+            accentIndex = 0,
+            transactions = listOf(
+                ExpenseTransaction("1", "dining", "Logged expense", "Food & Dining", 10_000L, LocalDate.of(2026, 11, 20)),
+                ExpenseTransaction("2", "dining", "Food & Dining expense", "Food & Dining expense", 10_000L, LocalDate.of(2026, 11, 19)),
+                ExpenseTransaction("3", "dining", "Food & Dining", "Cafe Central", 12_000L, LocalDate.of(2026, 11, 18)),
+                ExpenseTransaction("4", "dining", "Lunch", "Corner Bakery", 8_000L, LocalDate.of(2026, 11, 17), note = "Corner Bakery"),
+                ExpenseTransaction("5", "dining", "Coffee", "cafe central", 5_000L, LocalDate.of(2026, 11, 16), note = "cafe central"),
+                ExpenseTransaction("6", "dining", "Dinner", "Market Grill", 20_000L, LocalDate.of(2026, 11, 15)),
+                ExpenseTransaction("7", "dining", "Snacks", "Fresh Mart", 6_000L, LocalDate.of(2026, 11, 14))
+            )
+        )
+
+        assertEquals(
+            listOf("Cafe Central", "Corner Bakery", "Market Grill"),
+            recentNotesForCategory(category, maxCount = 3)
+        )
+        assertEquals(emptyList<String>(), recentNotesForCategory(null))
+        assertEquals(emptyList<String>(), recentNotesForCategory(category, maxCount = 0))
+    }
 }

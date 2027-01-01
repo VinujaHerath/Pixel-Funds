@@ -86,7 +86,7 @@ fun FolioApp(
         ) {
             val rootStage = when {
                 !uiState.hasCompletedOnboarding -> RootStage.ONBOARDING
-                uiState.isTutorialOpen || !uiState.hasCompletedTutorial -> RootStage.TUTORIAL
+                uiState.isTutorialOpen -> RootStage.TUTORIAL
                 else -> RootStage.MAIN
             }
 
@@ -109,7 +109,27 @@ fun FolioApp(
                             onPreviewThemeMode = viewModel::setThemeMode,
                             onPreviewDynamicColor = viewModel::setDynamicColor,
                             onOpenCurrencyPicker = viewModel::openCurrencyPicker,
-                            onComplete = viewModel::completeOnboarding
+                            onImportFileBytes = viewModel::stageImportFromBytes,
+                            onSkipWithDefaults = { currency, themeMode, dynamicColor, startingBudgetCents ->
+                                viewModel.completeOnboarding(
+                                    currency = currency,
+                                    themeMode = themeMode,
+                                    dynamicColor = dynamicColor,
+                                    loadSampleData = false,
+                                    startingBudgetCents = startingBudgetCents,
+                                    skippedWithDefaults = true
+                                )
+                            },
+                            onComplete = { currency, themeMode, dynamicColor, loadSampleData, startingBudgetCents ->
+                                viewModel.completeOnboarding(
+                                    currency = currency,
+                                    themeMode = themeMode,
+                                    dynamicColor = dynamicColor,
+                                    loadSampleData = loadSampleData,
+                                    startingBudgetCents = startingBudgetCents,
+                                    skippedWithDefaults = false
+                                )
+                            }
                         )
                     }
 
@@ -172,7 +192,9 @@ fun FolioApp(
                                             onEditCategoryLimit = viewModel::openEditCategory,
                                             onEditTransaction = viewModel::openEditExpense,
                                             onOpenEditAccount = viewModel::openEditAccount,
-                                            onOpenCreateAccount = viewModel::openCreateAccount
+                                            onOpenCreateAccount = viewModel::openCreateAccount,
+                                            onOpenTutorial = viewModel::openTutorial,
+                                            onDismissTutorial = viewModel::completeTutorial
                                         )
                                     }
 
@@ -370,7 +392,11 @@ fun FolioApp(
                 )
                 val initialCategory = uiState.preselectedCategoryId
                     ?: uiState.expandedCategory?.id
+                    ?: uiState.lastUsedCategoryId
                     ?: uiState.snapshot.categories.firstOrNull()?.id
+                val accountBalances = remember(uiState.walletSummary.activeBalances) {
+                    uiState.walletSummary.activeBalances.associate { it.account.id to it.currentBalanceCents }
+                }
                 val editing = uiState.editingExpense
 
                 ExpenseEntrySheet(
@@ -378,6 +404,8 @@ fun FolioApp(
                     defaultDate = defaultEntryDate,
                     referenceToday = LocalDate.now(),
                     initialCategoryId = initialCategory,
+                    initialAccountId = uiState.lastUsedAccountId,
+                    accountBalances = accountBalances,
                     accounts = uiState.accounts,
                     editingTarget = editing,
                     onDeleteExpense = { target ->

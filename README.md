@@ -3,7 +3,7 @@
 An **offline-first personal budgeting, multi-wallet, and subscription-tracking Android app** designed for Pixel phones with **Jetpack Compose**, **Material 3 Expressive**, and **120Hz** motion.
 
 - **Package / Application ID:** `com.folio.app`
-- **Current Version:** `v0.0.9` (`versionCode = 10`) — pre-1.0 active development
+- **Current Version:** `v0.0.10` (`versionCode = 11`) — pre-1.0 active development
 - **Platform:** Android 12+ (`minSdk = 31`, `targetSdk = 37`, `compileSdk = 37.1`)
 - **Privacy:** 100% local-first — **no `INTERNET` permission**, no cloud accounts, no analytics, no ads
 
@@ -21,7 +21,7 @@ An **offline-first personal budgeting, multi-wallet, and subscription-tracking A
 
 ### Multi-Account Wallets & Transactions
 - **Account Types:** `Cash`, `Card`, `Bank`, `Savings`, and `Wallet` with live balances calculated across all months (`starting balance + income − expenses + transfers in − transfers out`).
-- **Quick-Add Sheet (`+`):** Centered protruding obsidian `+` button that shape-morphs from circle to squircle on press. Supports **`Expense | Income | Transfer`** modes, wallet selection (`From` → `To` for transfers), one-tap category chips, optional notes, quick date picker, and a custom numpad with boundary-shake feedback.
+- **Quick-Add Sheet (`+`):** Centered protruding obsidian `+` button that shape-morphs from circle to squircle on press. Supports **`Expense | Income | Transfer`** modes with dynamic header titles, wallet chips with live balances (`From` → `To` with self-transfer guard), a type-aware live impact pill (`% of cap` for expenses, projected balances for income and transfers), smart last-used defaults, recent note/merchant suggestions, quick date picker, and a custom numpad with boundary-shake feedback.
 - **Transactions Tab:** Search by merchant, note, or category; filter by **`All | Expenses | Income | Transfers`** or individual category; soft lavender spend summary; color-coded amounts (`+` green for income, `-` default for expense, `⇄` violet for transfer); and day-grouped swipe-to-delete rows with Undo.
 
 ### Budgets (`BudgetsScreen`)
@@ -41,7 +41,7 @@ An **offline-first personal budgeting, multi-wallet, and subscription-tracking A
 ### Settings, Onboarding, Tutorial & World Currencies
 - **157 World Currencies:** Searchable currency picker covering symbol, code, display name, and region keywords, with currency-aware formatting and slider scaling.
 - **Appearance & Pixel Craft:** `System / Light / Dark` themes, optional **Material You Dynamic Color** (adapts hero gradient, borders, and tinted cards to your Pixel wallpaper), Haptics toggle, and Reduced Motion override.
-- **Onboarding & Replayable Tutorial:** First-launch setup (currency, theme, sample data toggle) followed by an interactive tutorial that can be replayed anytime from Settings.
+- **2-Step Onboarding & Opt-In Tour:** Fast 2-step setup (currency/theme with live daily-pace preview, then sample data / clean slate with daily-pace slider / import from CSV, ZIP, or JSON). Lands directly on Home with a quiet, dismissible **Quick tour** card and full replay anytime from Settings.
 - **Sample Demo Data:** Toggle 3 months of demo data on or off without erasing user-entered transactions.
 - **Budget Warning Threshold:** Customize when spending status shifts to amber (`70%`, `75%`, `80%`, `85%`).
 - **Support:** Direct email/copy actions for `herathvinuja@gmail.com`.
@@ -72,7 +72,7 @@ Before importing, the **Import Preview sheet** shows exact transaction, month, c
 | Android Core | AGP `9.5.1`, `core-ktx 1.18.0`, `core-splashscreen 1.2.0`, `activity-compose 1.13.0`, `lifecycle 2.11.0`, `navigation-compose 2.10.2` |
 | Persistence | Zero-dependency custom JSON serializer (`FolioStateSerializer`, schema `v5`) backed by local app storage (`FolioFileStore`) |
 | Display & Motion | Edge-to-edge transparency, live system-bar contrast sync, highest-supported display refresh rate (`120Hz` on Pixel Pro), critically damped M3 Expressive springs |
-| Testing | JUnit 4 (`4.13.2`) + `kotlinx-coroutines-test 1.11.0` (**41 tests across 9 suites**) |
+| Testing | JUnit 4 (`4.13.2`) + `kotlinx-coroutines-test 1.11.0` (**44 tests across 9 suites**) |
 
 ---
 

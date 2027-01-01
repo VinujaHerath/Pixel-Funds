@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Immutable
 data class ExpenseAmountInput(
@@ -140,4 +141,48 @@ fun extractEditableNote(
         return tx.merchant
     }
     return ""
+}
+
+fun isValidTransferAccounts(
+    fromAccountId: String?,
+    toAccountId: String?,
+    activeAccountCount: Int
+): Boolean =
+    activeAccountCount >= 2 &&
+        !fromAccountId.isNullOrBlank() &&
+        !toAccountId.isNullOrBlank() &&
+        fromAccountId != toAccountId
+
+fun computeBudgetSharePercent(
+    amountCents: Long,
+    limitCents: Long
+): Int {
+    if (amountCents <= 0L || limitCents <= 0L) return 0
+    return ((amountCents * 100.0) / limitCents).roundToInt().coerceAtLeast(1)
+}
+
+fun recentNotesForCategory(
+    category: BudgetCategory?,
+    maxCount: Int = 3
+): List<String> {
+    if (category == null || maxCount <= 0) return emptyList()
+    val seen = LinkedHashSet<String>()
+    val genericExpenseLabel = "${category.name} expense"
+    category.transactions
+        .sortedByDescending { it.date }
+        .forEach { tx ->
+            val candidate = extractEditableNote(tx, category.name).trim()
+            if (candidate.isNotEmpty() &&
+                !candidate.equals(category.name, ignoreCase = true) &&
+                !candidate.equals(genericExpenseLabel, ignoreCase = true) &&
+                !candidate.equals("Logged expense", ignoreCase = true)
+            ) {
+                val key = candidate.lowercase(Locale.ROOT)
+                if (seen.none { it.lowercase(Locale.ROOT) == key }) {
+                    seen.add(candidate)
+                    if (seen.size >= maxCount) return seen.toList()
+                }
+            }
+        }
+    return seen.toList()
 }

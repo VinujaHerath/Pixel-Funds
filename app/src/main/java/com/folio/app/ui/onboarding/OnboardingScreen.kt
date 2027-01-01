@@ -1,5 +1,8 @@
 package com.folio.app.ui.onboarding
 
+import android.provider.OpenableColumns
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -34,13 +37,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Insights
-import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -63,9 +63,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.folio.app.domain.FolioCurrency
 import com.folio.app.domain.LkrFormatter
@@ -93,6 +93,13 @@ fun OnboardingScreen(
     onPreviewThemeMode: (FolioThemeMode) -> Unit,
     onPreviewDynamicColor: (Boolean) -> Unit,
     onOpenCurrencyPicker: () -> Unit,
+    onImportFileBytes: (bytes: ByteArray, fileNameHint: String?) -> Unit = { _, _ -> },
+    onSkipWithDefaults: ((
+        currency: FolioCurrency,
+        themeMode: FolioThemeMode,
+        dynamicColor: Boolean,
+        startingBudgetCents: Long
+    ) -> Unit)? = null,
     onComplete: (
         currency: FolioCurrency,
         themeMode: FolioThemeMode,
@@ -103,9 +110,28 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier
 ) {
     val config = LocalFolioMotionConfig.current
+    val context = LocalContext.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 3 })
+    val pagerState = rememberPagerState(pageCount = { 2 })
+
+    val importDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val fileName = runCatching {
+                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+            }.getOrNull()
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes != null) {
+                onImportFileBytes(bytes, fileName)
+            }
+        }
+    }
 
     var selectedCurrency by remember(initialCurrency) { mutableStateOf(initialCurrency) }
     var selectedThemeMode by remember { mutableStateOf(initialThemeMode) }
@@ -141,28 +167,44 @@ fun OnboardingScreen(
                     size = 36.dp,
                     iconSize = 18.dp
                 )
-                Text(
-                    text = "Pixel Budget App",
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Column {
+                    Text(
+                        text = "Pixel Budget App",
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Step ${pagerState.currentPage + 1} of 2",
+                        style = FolioNumericStyles.microMetric,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
 
             TextButton(
                 onClick = {
                     FolioHaptics.tap(view)
-                    onComplete(
-                        selectedCurrency,
-                        selectedThemeMode,
-                        dynamicColor,
-                        loadSampleData,
-                        startingBudgetCents
-                    )
+                    if (onSkipWithDefaults != null) {
+                        onSkipWithDefaults(
+                            selectedCurrency,
+                            selectedThemeMode,
+                            dynamicColor,
+                            startingBudgetCents
+                        )
+                    } else {
+                        onComplete(
+                            selectedCurrency,
+                            selectedThemeMode,
+                            dynamicColor,
+                            false,
+                            startingBudgetCents
+                        )
+                    }
                 },
                 shape = CircleShape
             ) {
                 Text(
-                    text = "Skip",
+                    text = "Skip with defaults",
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -176,8 +218,7 @@ fun OnboardingScreen(
                 .fillMaxWidth()
         ) { page ->
             when (page) {
-                0 -> OnboardingWelcomePage()
-                1 -> OnboardingAppearancePage(
+                0 -> OnboardingAppearancePage(
                     selectedCurrency = selectedCurrency,
                     selectedThemeMode = selectedThemeMode,
                     dynamicColor = dynamicColor,
@@ -200,7 +241,11 @@ fun OnboardingScreen(
                     loadSampleData = loadSampleData,
                     startingBudgetCents = startingBudgetCents,
                     onSelectSampleMode = { useSample -> loadSampleData = useSample },
-                    onBudgetCentsChange = { startingBudgetCents = it }
+                    onBudgetCentsChange = { startingBudgetCents = it },
+                    onImportClick = {
+                        FolioHaptics.tap(view)
+                        importDocumentLauncher.launch(arrayOf("*/*"))
+                    }
                 )
             }
         }
@@ -218,7 +263,7 @@ fun OnboardingScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                repeat(3) { index ->
+                repeat(2) { index ->
                     val isCurrent = pagerState.currentPage == index
                     val width by animateDpAsState(
                         targetValue = if (isCurrent) 24.dp else 8.dp,
@@ -264,7 +309,7 @@ fun OnboardingScreen(
 
                 Button(
                     onClick = {
-                        if (pagerState.currentPage < 2) {
+                        if (pagerState.currentPage < 1) {
                             FolioHaptics.tap(view)
                             scope.launch {
                                 pagerState.animateScrollToPage(pagerState.currentPage + 1)
@@ -287,150 +332,10 @@ fun OnboardingScreen(
                     contentPadding = ButtonDefaults.ContentPadding
                 ) {
                     Text(
-                        text = if (pagerState.currentPage < 2) "Next" else "Continue",
+                        text = if (pagerState.currentPage < 1) "Next" else "Continue",
                         style = MaterialTheme.typography.labelLarge
                     )
                 }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun OnboardingWelcomePage() {
-    val semantic = FolioTheme.semantic
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        // Expressive organic badge cluster
-        Row(
-            horizontalArrangement = Arrangement.spacedBy((-10).dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FolioMorphingPolygonBadge(
-                icon = Icons.Rounded.Insights,
-                contentDescription = null,
-                restShape = FolioPolygonKind.SOFT_BURST,
-                containerColor = semantic.categoryContainers[0],
-                contentColor = semantic.onCategoryContainers[0],
-                size = 56.dp,
-                iconSize = 24.dp
-            )
-            FolioMorphingPolygonBadge(
-                icon = Icons.Rounded.AccountBalanceWallet,
-                contentDescription = null,
-                restShape = FolioPolygonKind.FLOWER,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                size = 82.dp,
-                iconSize = 36.dp
-            )
-            FolioMorphingPolygonBadge(
-                icon = Icons.Rounded.Bolt,
-                contentDescription = null,
-                restShape = FolioPolygonKind.PUFFY_DIAMOND,
-                containerColor = semantic.categoryContainers[3],
-                contentColor = semantic.onCategoryContainers[3],
-                size = 56.dp,
-                iconSize = 24.dp
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Text(
-            text = "Meet Pixel Budget App",
-            style = MaterialTheme.typography.displaySmallEmphasized,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "Personal budgeting and subscription tracking crafted to feel calm, tactile, and clear every day.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(horizontal = 12.dp)
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            OnboardingFeatureCard(
-                icon = Icons.Rounded.Insights,
-                title = "Live spend pace",
-                description = "See how your spending compares against days elapsed in the month.",
-                polygon = FolioPolygonKind.FLOWER,
-                accentIdx = 1
-            )
-            OnboardingFeatureCard(
-                icon = Icons.Rounded.TouchApp,
-                title = "Frictionless entry",
-                description = "Log an expense in seconds with an amount-first numpad and one-tap categories.",
-                polygon = FolioPolygonKind.COOKIE_6,
-                accentIdx = 0
-            )
-            OnboardingFeatureCard(
-                icon = Icons.Rounded.Lock,
-                title = "Private on your phone",
-                description = "Your budgets and entries stay offline in local storage, with no account needed.",
-                polygon = FolioPolygonKind.DIAMOND,
-                accentIdx = 3
-            )
-        }
-    }
-}
-
-@Composable
-private fun OnboardingFeatureCard(
-    icon: ImageVector,
-    title: String,
-    description: String,
-    polygon: FolioPolygonKind,
-    accentIdx: Int
-) {
-    val semantic = FolioTheme.semantic
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            FolioMorphingPolygonBadge(
-                icon = icon,
-                contentDescription = null,
-                restShape = polygon,
-                containerColor = semantic.categoryContainers[accentIdx % semantic.categoryContainers.size],
-                contentColor = semantic.onCategoryContainers[accentIdx % semantic.onCategoryContainers.size],
-                size = 44.dp,
-                iconSize = 20.dp
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -489,7 +394,7 @@ private fun OnboardingAppearancePage(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = "Preview budget",
                         style = MaterialTheme.typography.labelMedium,
@@ -502,6 +407,12 @@ private fun OnboardingAppearancePage(
                         ),
                         style = FolioNumericStyles.bentoMetric,
                         color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    val previewDailyCents = (selectedCurrency.defaultMonthlyBudgetCents / 30L).coerceAtLeast(100L)
+                    Text(
+                        text = "~${LkrFormatter.format(previewDailyCents, currency = selectedCurrency)} / day",
+                        style = FolioNumericStyles.microMetric,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                     )
                 }
                 Surface(
@@ -702,7 +613,8 @@ private fun OnboardingStartChoicePage(
     loadSampleData: Boolean,
     startingBudgetCents: Long,
     onSelectSampleMode: (Boolean) -> Unit,
-    onBudgetCentsChange: (Long) -> Unit
+    onBudgetCentsChange: (Long) -> Unit,
+    onImportClick: () -> Unit
 ) {
     val config = LocalFolioMotionConfig.current
     val view = LocalView.current
@@ -741,7 +653,7 @@ private fun OnboardingStartChoicePage(
             icon = Icons.Rounded.Science,
             title = "Explore with sample data",
             description = "Loads 3 months of expenses in ${currency.code} so you can test Insights, Budgets, and Activity right away.",
-            badgeText = "Great for demos",
+            badgeText = "Try with realistic data",
             selected = loadSampleData,
             accentBg = semantic.categoryContainers[1],
             accentFg = semantic.onCategoryContainers[1],
@@ -763,6 +675,17 @@ private fun OnboardingStartChoicePage(
                 FolioHaptics.tap(view)
                 onSelectSampleMode(false)
             }
+        )
+
+        StartModeChoiceCard(
+            icon = Icons.Rounded.CloudDownload,
+            title = "Import from another wallet",
+            description = "Bring in CSV, ZIP, or backup files from your previous budget app.",
+            badgeText = "CSV · ZIP · JSON",
+            selected = false,
+            accentBg = semantic.categoryContainers[2 % semantic.categoryContainers.size],
+            accentFg = semantic.onCategoryContainers[2 % semantic.onCategoryContainers.size],
+            onClick = onImportClick
         )
 
         AnimatedVisibility(
@@ -799,6 +722,12 @@ private fun OnboardingStartChoicePage(
                         text = LkrFormatter.format(startingBudgetCents, currency = currency),
                         style = FolioNumericStyles.bentoMetric,
                         color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val dailyBudgetCents = (startingBudgetCents / 30L).coerceAtLeast(100L)
+                    Text(
+                        text = "~${LkrFormatter.format(dailyBudgetCents, currency = currency)} / day across 30 days",
+                        style = FolioNumericStyles.microMetric,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Slider(
                         value = (startingBudgetCents / 100f).coerceIn(sliderMin, sliderMax),

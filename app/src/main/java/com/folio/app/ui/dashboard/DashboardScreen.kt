@@ -42,8 +42,11 @@ import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EventRepeat
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -109,6 +112,8 @@ fun DashboardScreen(
     onEditTransaction: (String, ExpenseTransaction) -> Unit,
     onOpenEditAccount: (WalletAccount) -> Unit = {},
     onOpenCreateAccount: () -> Unit = {},
+    onOpenTutorial: () -> Unit = {},
+    onDismissTutorial: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val config = LocalFolioMotionConfig.current
@@ -215,6 +220,87 @@ fun DashboardScreen(
                                     onClick = onOpenInsights,
                                     modifier = Modifier.padding(horizontal = 20.dp)
                                 )
+                            }
+                        }
+
+                        // 3b. Quiet, dismissible opt-in Quick Tour card
+                        if (!uiState.hasCompletedTutorial) {
+                            item(key = "quick_tour_card", contentType = "quick_tour") {
+                                Surface(
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, FolioTheme.semantic.cardBorder),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 20.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.School,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                        }
+
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "New to Pixel Budget App?",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = "Take a 1-minute interactive tour",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+
+                                        TextButton(
+                                            onClick = {
+                                                FolioHaptics.tap(view)
+                                                onOpenTutorial()
+                                            },
+                                            shape = CircleShape
+                                        ) {
+                                            Text(
+                                                text = "Start tour",
+                                                style = MaterialTheme.typography.labelLarge
+                                            )
+                                        }
+
+                                        IconButton(
+                                            onClick = {
+                                                FolioHaptics.tap(view)
+                                                onDismissTutorial()
+                                            },
+                                            modifier = Modifier.size(36.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Dismiss tour card",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
